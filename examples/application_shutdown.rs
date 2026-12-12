@@ -53,8 +53,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 child.await.map_err(io::Error::other)
             })?;
 
-            // The application stops new producers, then lets this accepted producer
-            // submit and await its CPU child before closing the facade.
+            // The application stops new producers, then lets this accepted
+            // producer submit and await its CPU child before closing the
+            // facade.
             started_rx.await?;
             release_tx.send(()).map_err(|_| io::Error::other("producer stopped"))?;
             assert_eq!(producer.await?, 42);
