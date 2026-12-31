@@ -2,7 +2,7 @@
 
 ## 1. 范围与决策
 
-本次重构将跨执行域业务流程中的资源所有权、取消观察和结算移到应用持有的 operation manager。第一阶段在 `tests/fixtures/operation_consumer/` 建立独立消费者，验证一条真实的 IO → CPU → IO 流程。消费者包含可运行示例和确定性的集成测试。以当前仓库的 `qubit-execution-services` 0.11 系列和 `qubit-operation` 0.3.1 公共接口为设计基线，采用 Rust 2024 和仓库固定的 Rust 1.94.0。
+本次重构将跨执行域业务流程中的资源所有权、取消观察和结算移到应用持有的 operation manager。第一阶段在 `tests/fixtures/operation_consumer/` 建立独立消费者，验证一条真实的 IO → CPU → IO 流程。消费者包含可运行示例和确定性的集成测试。以当前仓库的 `qubit-execution-services` `^0.12` 和 `qubit-operation` 0.3.1 公共接口为设计基线，采用 Rust 2024 和仓库固定的 Rust 1.94.0。
 
 [执行服务的生命周期约定](../src/execution_services.rs#L45)说明，关闭准入后，已接受任务发起的新提交仍可能被拒绝。取消后的异步清理也需要存活的驱动者。单独等待任务句柄可以观察任务结果，`await_termination()` 可以观察整个执行服务终止。跨任务资源何时可以释放、清理是否成功，需要业务操作提供自己的证据。
 

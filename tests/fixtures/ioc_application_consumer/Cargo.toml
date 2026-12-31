@@ -8,12 +8,12 @@ publish = false
 name = "ioc_application_consumer"
 
 [dependencies]
-qubit-ioc = { version = "^0.4", default-features = false }
-qubit-execution-services = { path = "../../../", version = "^0.11" }
-qubit-event-bus = { version = "^0.21" }
-qubit-fs-registry = { version = "^0.8", path = "../../../../rs-fs-registry" }
-qubit-fs-local = { version = "^0.12", path = "../../../../rs-fs-local", features = ["registry"] }
-qubit-fs = { version = "^0.4", path = "../../../../rs-fs" }
+qubit-ioc = { version = "^0.5", default-features = false , path = "../../../../rs-ioc" }
+qubit-execution-services = { path = "../../.." }
+qubit-event-bus = { version = "^0.23" }
+qubit-fs-registry = { version = "^0.10", path = "../../../../rs-fs-registry" }
+qubit-fs-local = { version = "^0.13", path = "../../../../rs-fs-local", features = ["registry"] }
+qubit-fs = { version = "^0.6" }
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "^1.53", features = ["rt-multi-thread", "sync", "time"] }

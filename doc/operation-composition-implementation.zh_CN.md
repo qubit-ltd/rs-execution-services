@@ -4,7 +4,7 @@
 
 **目标**　在独立消费者中交付可运行的 IO → CPU → IO 示例，验证取消期间的资源所有权、异步清理、失败恢复与有序关闭。
 
-**技术栈**　Rust 2024、Rust 1.94.0、当前 checkout 中的 `qubit-execution-services` 0.11 系列、发布版 `qubit-operation` 0.3.1、Tokio 1.54 版本线。
+**技术栈**　Rust 2024、Rust 1.94.0、当前 checkout 中的 `qubit-execution-services` `^0.12`、发布版 `qubit-operation` 0.3.1、Tokio 1.54 版本线。
 
 ## 调度图
 
@@ -55,7 +55,7 @@ rust-version = "1.94"
 publish = false
 
 [dependencies]
-qubit-execution-services = { path = "../../../", version = "^0.11" }
+qubit-execution-services = { path = "../../../", version = "^0.12" }
 qubit-operation = "=0.3.1"
 tempfile = "3"
 thiserror = "2"
