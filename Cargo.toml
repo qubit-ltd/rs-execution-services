@@ -7,7 +7,6 @@ authors = ["Haixing Hu <starfish.hu@gmail.com>"]
 license = "Apache-2.0"
 repository = "https://github.com/qubit-ltd/rs-execution-services"
 description = "Aggregated execution services facade for blocking, CPU-bound, Tokio blocking, and async IO tasks"
-homepage = "https://github.com/qubit-ltd/rs-execution-services"
 documentation = "https://docs.rs/qubit-execution-services"
 readme = "README.md"
 keywords = ["executor", "service", "tokio", "rayon", "thread-pool"]
