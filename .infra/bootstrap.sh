@@ -28,6 +28,7 @@ else
     cache_home=${XDG_CACHE_HOME:-${HOME:?HOME is not set}/.cache}/qubit
 fi
 cache_root="$cache_home/rs-infra"
+[[ "$cache_root" == /* || "$cache_root" == [A-Za-z]:[\\/]* ]] || cache_root="$PWD/$cache_root"
 mkdir -p "$cache_root/sources" "$cache_root/tools" "$cache_root/locks" "$cache_root/build/manager"
 manager_repo=${RS_INFRA_TOOLS_REPOSITORY:-https://github.com/qubit-ltd/rs-infra-tools.git}
 
@@ -81,6 +82,10 @@ if [[ "$bootstrap_update" == false && -n "${RS_INFRA_SHARED_ROOT:-}" && -x "${RS
     shared_root=$RS_INFRA_SHARED_ROOT
     manager_bin=$RS_INFRA_TOOLS_BIN
 else
+    manager_cargo() (
+        cd "$shared_root" || exit
+        exec env CARGO_TARGET_DIR="$manager_target_dir" "$@"
+    )
     infra_retry() {
         local description="$1" attempt=1 max_attempts="${RS_INFRA_NETWORK_MAX_ATTEMPTS:-6}" delay="${RS_INFRA_NETWORK_RETRY_DELAY_SECONDS:-2}" status=0
         shift
@@ -197,8 +202,9 @@ else
     if [[ "$bootstrap_update" == false && ! -x "$manager_bin" ]]; then
         mkdir -p "$(dirname "$manager_bin")"
         manager_target_dir=${CARGO_TARGET_DIR:-"$cache_root/build/manager/$manager_revision/$manager_host/$manager_version"}
-        infra_retry "fetch rs-infra-tools dependencies" env "${manager_toolchain_env[@]}" CARGO_TARGET_DIR="$manager_target_dir" cargo fetch --locked --manifest-path "$shared_root/Cargo.toml"
-        env "${manager_toolchain_env[@]}" CARGO_TARGET_DIR="$manager_target_dir" cargo build --release --locked --offline --manifest-path "$shared_root/Cargo.toml" \
+        [[ "$manager_target_dir" == /* || "$manager_target_dir" == [A-Za-z]:[\\/]* ]] || manager_target_dir="$PWD/$manager_target_dir"
+        infra_retry "fetch rs-infra-tools dependencies" manager_cargo env "${manager_toolchain_env[@]}" cargo fetch --locked --manifest-path "$shared_root/Cargo.toml"
+        manager_cargo env "${manager_toolchain_env[@]}" cargo build --release --locked --offline --manifest-path "$shared_root/Cargo.toml" \
             --package qubit-infra-tools --bin rs-infra-tools
         mkdir -p "$(dirname "$manager_bin")"
         cp "$manager_target_dir/release/rs-infra-tools" "$manager_bin.tmp"
@@ -246,6 +252,16 @@ coverage_child_lock=
 coverage_acquiring=false
 coverage_pending_signal=
 coverage_pending_status=0
+coverage_cargo_dir=
+coverage_cleanup_cargo_dir() {
+    if [[ -n "$coverage_cargo_dir" && ( -e "$coverage_cargo_dir" || -L "$coverage_cargo_dir" ) ]]; then
+        if ! rm -rf -- "$coverage_cargo_dir"; then
+            echo "error: unable to remove temporary coverage build directory; residual path: $coverage_cargo_dir" >&2
+            return 1
+        fi
+    fi
+    coverage_cargo_dir=
+}
 if [[ "$entrypoint" == ".infra/bin/coverage.sh" ]]; then
     coverage_lock_requested=true
 elif [[ "$entrypoint" == ".infra/bin/ci-check.sh" ]]; then
@@ -307,6 +323,7 @@ coverage_transaction_finish() {
         if [[ "$rollback_failed" == true && "$task_status" == 0 ]]; then
             task_status=1
         fi
+        if ! coverage_cleanup_cargo_dir && (( task_status == 0 )); then task_status=1; fi
         exit "$task_status"
     fi
     if [[ "$coverage_child_owned" == true && "$coverage_child_published" != true ]]; then
@@ -323,16 +340,19 @@ coverage_transaction_finish() {
             fi
         fi
         if [[ "$rollback_failed" == true && "$task_status" == 0 ]]; then task_status=1; fi
+        if ! coverage_cleanup_cargo_dir && (( task_status == 0 )); then task_status=1; fi
         exit "$task_status"
     fi
     if [[ "$coverage_lock_owned" == true ]]; then
         if [[ -z "$coverage_transaction_dir" || ! -d "$coverage_transaction_dir" ]] ||
             ! mkdir "$coverage_transaction_dir/child-run.lock" 2>/dev/null; then
             echo "error: unable to close nested coverage admission; preserving coverage lock at $coverage_lock, child slot at ${coverage_transaction_dir:-$coverage_lock}/child-run.lock, and report backup at ${coverage_backup:-<none>}" >&2
+            coverage_cleanup_cargo_dir || true
             exit 1
         fi
         printf '%s\n' "$$" > "$coverage_transaction_dir/child-run.lock/pid" || {
             echo "error: unable to record coverage admission lock owner; preserving coverage lock at $coverage_lock and child slot at $coverage_transaction_dir/child-run.lock" >&2
+            coverage_cleanup_cargo_dir || true
             exit 1
         }
     fi
@@ -389,6 +409,7 @@ coverage_transaction_finish() {
             task_status=1
         fi
     fi
+    if ! coverage_cleanup_cargo_dir && (( task_status == 0 )); then task_status=1; fi
     exit "$task_status"
 }
 
@@ -401,6 +422,7 @@ coverage_transaction_signal() {
         fi
         return 0
     fi
+    coverage_cleanup_cargo_dir || true
     if [[ "$coverage_child_owned" == true && "$coverage_child_published" != true ]]; then
         echo "error: bootstrap received $signal_name before publishing nested coverage lock; rolling back owned child slot at $coverage_child_lock." >&2
         exit "$exit_status"
@@ -615,9 +637,10 @@ case "$entrypoint" in
         done
         select_manager_toolchain
         manager_target_dir=${CARGO_TARGET_DIR:-"$cache_root/build/bootstrap-update/$manager_revision"}
-        if env -u RUSTC -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u RUSTUP_TOOLCHAIN \
+        [[ "$manager_target_dir" == /* || "$manager_target_dir" == [A-Za-z]:[\\/]* ]] || manager_target_dir="$PWD/$manager_target_dir"
+        if manager_cargo env -u RUSTC -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u RUSTUP_TOOLCHAIN \
             -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS -u RUSTDOC "${manager_toolchain_env[@]}" \
-            CARGO_TARGET_DIR="$manager_target_dir" cargo run --locked \
+            cargo run --locked \
             --manifest-path "$shared_root/Cargo.toml" \
             --package qubit-infra-tools --bin rs-infra-tools -- "${prewarm_args[@]}"; then
             :
@@ -646,6 +669,12 @@ case "$entrypoint" in
         run_latest rs-infra-ci --project "$project_root" "$@" check
         ;;
     .infra/bin/coverage.sh)
+        coverage_cargo_dir=$(mktemp -d "/tmp/rs-infra-coverage.XXXXXX") || {
+            echo "error: unable to create temporary coverage build directory" >&2
+            exit 1
+        }
+        export CARGO_LLVM_COV_TARGET_DIR="$coverage_cargo_dir"
+        export CARGO_LLVM_COV_BUILD_DIR="$coverage_cargo_dir"
         prepare_dependencies
         run_latest rs-infra-coverage --project "$project_root" collect "$@"
         "$shared_root/.infra/lib/coverage-report.sh"

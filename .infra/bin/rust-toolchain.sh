@@ -76,8 +76,9 @@ fi
 
 command -v rustup >/dev/null 2>&1 || fail "rustup is not available on PATH"
 args=(toolchain install "$toolchain" --profile minimal)
-for component in "${components[@]}"; do args+=(--component "$component"); done
-for target in "${targets[@]}"; do args+=(--target "$target"); done
+# Bash 3.2 treats empty arrays as unset under set -u.
+for component in ${components[@]+"${components[@]}"}; do args+=(--component "$component"); done
+for target in ${targets[@]+"${targets[@]}"}; do args+=(--target "$target"); done
 if ! rustup "${args[@]}"; then
   fail "rustup failed to install toolchain '$toolchain'"
 fi
